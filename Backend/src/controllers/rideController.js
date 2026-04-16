@@ -1,51 +1,59 @@
 import { calculateDistance } from '../services/distanceService.js';
 import { calculateFuel } from '../services/fuelService.js';
 import { getWeather } from '../services/weatherService.js';
+import { getAISuggestion } from '../services/aiService.js';
+import { getNearbyPlaces } from '../services/placesService.js';
 
 export const getRidePlan = async (req, res) => {
   try {
     const { from, to } = req.query;
 
+    // ✅ Validation
     if (!from || !to) {
       return res.status(400).json({ error: "from and to are required" });
     }
 
-    // Distance
+    // ✅ 1. Get distance (Google Maps)
     const distance = await calculateDistance(from, to);
 
-    // Fuel
-    const mileage = 40;
+    // ✅ 2. Calculate fuel
+    const mileage = 40; // you can make dynamic later
     const fuelNeeded = calculateFuel(distance, mileage);
 
-    // Weather (destination)
+    // ✅ 3. Get weather (destination city)
     const weather = await getWeather(to);
 
-    // Smart suggestion logic
-    let suggestion = "Ride is comfortable";
+    // ✅ 4. AI Decision (Groq)
+    const aiSuggestion = await getAISuggestion({
+      distance,
+      temperature: weather.temperature,
+      condition: weather.condition,
+      fuel: fuelNeeded
+    });
 
-    if (distance > 300) {
-      suggestion = "Plan at least one break";
-    }
+    const fuelStops = await getNearbyPlaces(to, "fuel station");
+    const foodStops = await getNearbyPlaces(to, "restaurant");
 
-    if (weather.temperature > 38) {
-      suggestion = "Too hot! Take frequent breaks 🥵";
-    }
-
-    if (weather.condition.toLowerCase().includes("rain")) {
-      suggestion = "Rain expected! Ride carefully 🌧️";
-    }
-
+    // ✅ Final Response
     res.json({
       from,
       to,
       distance,
       fuelNeeded,
       weather,
-      suggestion
+      suggestion: aiSuggestion,
+      stops: {
+        fuel: fuelStops,
+        food: foodStops
+      }
     });
 
   } catch (error) {
-    console.error(error);
-    res.status(500).json({ error: "Server error" });
+    console.error("Ride Controller Error:", error.message);
+
+    res.status(500).json({
+      error: "Server error",
+      details: error.message
+    });
   }
 };

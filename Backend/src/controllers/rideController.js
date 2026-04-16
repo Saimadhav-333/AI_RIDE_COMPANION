@@ -2,7 +2,11 @@ import { calculateDistance } from '../services/distanceService.js';
 import { calculateFuel } from '../services/fuelService.js';
 import { getWeather } from '../services/weatherService.js';
 import { getAISuggestion } from '../services/aiService.js';
-import { getNearbyPlaces } from '../services/placesService.js';
+
+import { getCoordinates } from '../services/geocodeService.js';
+import { getMidpoint } from '../utils/midpoint.js';
+import { getNearbyPlacesByCoords } from '../services/placesService.js';
+import { generateRoutePoints } from '../utils/routePoints.js';
 
 export const getRidePlan = async (req, res) => {
   try {
@@ -31,10 +35,54 @@ export const getRidePlan = async (req, res) => {
       fuel: fuelNeeded
     });
 
-    const fuelStops = await getNearbyPlaces(to, "fuel station");
-    const foodStops = await getNearbyPlaces(to, "restaurant");
+    // 1. Get coordinates
+    const fromLocation = `${from}, India`;
+    const toLocation = `${to}, India`;
 
-    // ✅ Final Response
+    const fromCoords = await getCoordinates(fromLocation);
+    const toCoords = await getCoordinates(toLocation);
+
+    // 2. Calculate midpoint
+    const midpoint = getMidpoint(fromCoords, toCoords);
+
+    // 3. Get stops near midpoint
+    // const fuelStops = await getNearbyPlacesByCoords(midpoint.lat, midpoint.lng, "gas_station");
+    // const foodStops = await getNearbyPlacesByCoords(midpoint.lat, midpoint.lng, "restaurant");
+
+    // Decide number of stops (every ~150 km)
+    const stopsCount = Math.floor(distance / 150);
+
+    // Generate route points
+    const routePoints = generateRoutePoints(fromCoords, toCoords, stopsCount);
+
+    // Fetch places for each point
+    const stops = [];
+
+    for (let point of routePoints) {
+      const fuel = await getNearbyPlacesByCoords(point.lat, point.lng, "gas_station");
+      const food = await getNearbyPlacesByCoords(point.lat, point.lng, "restaurant");
+
+      stops.push({
+        location: point,
+        fuel,
+        food
+      });
+    }
+
+    // // ✅ Final Response
+    // res.json({
+    //   from,
+    //   to,
+    //   distance,
+    //   fuelNeeded,
+    //   weather,
+    //   suggestion: aiSuggestion,
+    //   midpoint,
+    //   stops: {
+    //     fuel: fuelStops,
+    //     food: foodStops
+    //   }
+    // });
     res.json({
       from,
       to,
@@ -42,10 +90,7 @@ export const getRidePlan = async (req, res) => {
       fuelNeeded,
       weather,
       suggestion: aiSuggestion,
-      stops: {
-        fuel: fuelStops,
-        food: foodStops
-      }
+      stops
     });
 
   } catch (error) {

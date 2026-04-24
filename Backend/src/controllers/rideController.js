@@ -2,7 +2,7 @@ import { calculateDistance } from '../services/distanceService.js';
 import { calculateFuel } from '../services/fuelService.js';
 import { getWeather } from '../services/weatherService.js';
 import { getAISuggestion } from '../services/aiService.js';
-
+import { getPlaceName } from '../services/reverseGeocodeService.js';
 import { getCoordinates } from '../services/geocodeService.js';
 import { getMidpoint } from '../utils/midpoint.js';
 import { getNearbyPlacesByCoords } from '../services/placesService.js';
@@ -62,8 +62,13 @@ export const getRidePlan = async (req, res) => {
       const fuel = await getNearbyPlacesByCoords(point.lat, point.lng, "gas_station");
       const food = await getNearbyPlacesByCoords(point.lat, point.lng, "restaurant");
 
+      // ✅ Get city name
+      const placeName = await getPlaceName(point.lat, point.lng);
+
       stops.push({
-        location: point,
+        name: placeName,   // 👈 CITY NAME
+        lat: point.lat,
+        lng: point.lng,
         fuel,
         food
       });
